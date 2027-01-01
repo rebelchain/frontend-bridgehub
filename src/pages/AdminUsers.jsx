@@ -1,139 +1,146 @@
-import { useEffect, useState } from 'react';
-import api from '../api/axios';
+import { useEffect, useState, useCallback } from 'react';
+import { Trash2 } from 'lucide-react';
+import api, { unwrapData } from '../api/axios';
+import { useToast } from '../components/ui/ToastProvider';
+import StatusBadge from '../components/ui/StatusBadge';
+import EmptyState from '../components/ui/EmptyState';
+import ConfirmModal from '../components/ui/ConfirmModal';
+
+const ROLE_TABS = ['ALL', 'CUSTOMER', 'VENDOR', 'ADMIN'];
 
 export default function AdminUsers() {
+  const { showToast } = useToast();
   const [users, setUsers] = useState([]);
+  const [roleFilter, setRoleFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const fetchUsers = useCallback(async () => {
+    try {
+      const params = roleFilter === 'ALL' ? {} : { role: roleFilter };
+      const res = await api.get('/users', { params });
+      setUsers(unwrapData(res) || []);
+    } catch {
+      showToast('Gagal memuat daftar pengguna.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [roleFilter, showToast]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchUsers = async () => {
-      try {
-        const res = await api.get('/users');
-
-        if (isMounted) {
-          const rawData = res.data?.data;
-          setUsers(rawData);
-          setError('');
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError('Gagal memuat data pengguna.');
-          console.error('Error fetching users:', err);
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    fetchUsers();
-
+    let active = true;
+    const params = roleFilter === 'ALL' ? {} : { role: roleFilter };
+    api
+      .get('/users', { params })
+      .then((res) => {
+        if (active) setUsers(unwrapData(res) || []);
+      })
+      .catch(() => {
+        if (active) showToast('Gagal memuat daftar pengguna.', 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [refreshKey]);
+  }, [roleFilter, showToast]);
 
-  // Fungsi Hapus 
-  const handleDeleteUser = async (id, role) => {
-    if (role === 'ADMIN') {
-      alert('Anda tidak bisa menghapus sesama Admin dari panel ini.');
-      return;
-    }
-
-    if (
-        !window.confirm(
-          'Yakin ingin menghapus user ini secara permanen? Semua data terkait mungkin akan ikut terhapus atau error.'
-      )
-    ) {
-      return;
-    }
-
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
     try {
-      await api.delete(`/users/${id}`);
-      alert('User berhasil dihapus!');
-      setRefreshKey((prev) => prev + 1); 
+      await api.delete(`/users/${deleteTarget.id}`);
+      showToast(`Akun "${deleteTarget.email}" berhasil dihapus.`, 'success');
+      setDeleteTarget(null);
+      fetchUsers();
     } catch (err) {
-      const errMsg = err.response?.data?.message || 'Gagal menghapus user.';
-      alert(`Error: ${errMsg}`);
-    }
-  };
-
-  // Pewarnaan Badge Role
-  const getRoleBadge = (role) => {
-    switch (role) {
-      case 'ADMIN':
-        return (
-          <span className="badge badge-error text-white font-bold">ADMIN</span>
-        );
-      case 'VENDOR':
-        return <span className="badge badge-primary text-white">VENDOR</span>;
-      case 'CUSTOMER':
-        return <span className="badge badge-success text-white">CUSTOMER</span>;
-      default:
-        return <span className="badge badge-ghost">{role}</span>;
+      showToast(err.response?.data?.message || 'Gagal menghapus akun.', 'error');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div className="bg-base-100 p-6 rounded-2xl shadow-sm border border-base-200">
-        <h1 className="text-2xl font-bold">Manajemen Pengguna</h1>
-        <p className="text-gray-500 mt-1">
-          Awasi dan kelola seluruh entitas di dalam platform Bridge Hub.
+    <div className="space-y-8">
+      <div className="space-y-2 border-b border-line pb-6">
+        <p className="ed-label">Administration</p>
+        <h1 className="ed-h2">User Directory</h1>
+        <p className="text-[14px] text-softblack">
+          Kelola seluruh akun pengguna BridgeHub Spaces. Akun ADMIN dilindungi dari penghapusan.
         </p>
       </div>
 
-      {loading && (
-        <div className="text-center py-10">Memuat data pengguna...</div>
-      )}
-      {error && <div className="alert alert-error">{error}</div>}
+      <div className="flex flex-wrap gap-2 border-b border-line pb-4">
+        {ROLE_TABS.map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setRoleFilter(tab)}
+            className={`px-4 py-2 text-[11px] font-medium uppercase tracking-[0.1em] border transition-colors ${
+              roleFilter === tab
+                ? 'bg-ink text-white border-ink'
+                : 'bg-paper text-softblack border-line hover:border-ink'
+            }`}
+          >
+            {tab}
+          </button>
+        ))}
+      </div>
 
-      {!loading && !error && (
-        <div className="bg-base-100 rounded-2xl shadow-sm border border-base-200 overflow-x-auto">
-          <table className="table w-full">
-            <thead className="bg-base-200 text-sm">
-              <tr>
-                <th>No</th>
-                <th>Nama Pengguna</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th className="text-center">Aksi Moderasi</th>
+      {loading ? (
+        <div className="py-16 text-center ed-label">Memuat data pengguna...</div>
+      ) : users.length === 0 ? (
+        <EmptyState label="No Users" title="Tidak ada pengguna pada role ini" />
+      ) : (
+        <div className="ed-card overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-line bg-cream">
+                <th className="py-4 px-5 ed-menu text-softblack">#</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Name</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Email</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Role</th>
+                <th className="py-4 px-5 ed-menu text-softblack text-right">Action</th>
               </tr>
             </thead>
-            <tbody>
-              {users.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="text-center py-12 text-gray-500">
-                    Belum ada data pengguna.
+            <tbody className="divide-y divide-line text-[14px]">
+              {users.map((u, idx) => (
+                <tr key={u.id} className="hover:bg-cream/40">
+                  <td className="py-4 px-5 text-softblack">{idx + 1}</td>
+                  <td className="py-4 px-5 font-medium text-ink">{u.name}</td>
+                  <td className="py-4 px-5 text-softblack">{u.email}</td>
+                  <td className="py-4 px-5">
+                    <StatusBadge status={u.role} />
+                  </td>
+                  <td className="py-4 px-5 text-right">
+                    <button
+                      type="button"
+                      disabled={u.role === 'ADMIN'}
+                      onClick={() => setDeleteTarget(u)}
+                      className="ed-btn-outline px-3 py-1.5 text-[11px]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
                   </td>
                 </tr>
-              ) : (
-                users.map((user, index) => (
-                  <tr key={user.id || user._id} className="hover">
-                    <td className="text-gray-500">{index + 1}</td>
-                    <td className="font-semibold">{user.name}</td>
-                    <td>{user.email}</td>
-                    <td>{getRoleBadge(user.role)}</td>
-                    <td className="text-center">
-                      <button
-                        onClick={() =>
-                          handleDeleteUser(user.id || user._id, user.role)
-                        }
-                        className={`btn btn-sm btn-outline btn-error ${user.role === 'ADMIN' ? 'btn-disabled opacity-50' : ''}`}
-                      >
-                        Hapus Akun
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={`Hapus Akun "${deleteTarget?.name}"?`}
+        description="Semua data reservasi atau ruangan terkait akun ini akan ikut dihapus secara permanen."
+        confirmLabel="Hapus Akun"
+        loading={deleteLoading}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

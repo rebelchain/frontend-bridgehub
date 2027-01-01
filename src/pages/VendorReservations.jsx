@@ -1,217 +1,153 @@
-import { useEffect, useState } from 'react';
-import api from '../api/axios';
+import { useEffect, useState, useCallback } from 'react';
+import api, { unwrapData } from '../api/axios';
+import { useToast } from '../components/ui/ToastProvider';
+import StatusBadge from '../components/ui/StatusBadge';
+import EmptyState from '../components/ui/EmptyState';
+import ConfirmModal from '../components/ui/ConfirmModal';
 
 export default function VendorReservations() {
+  const { showToast } = useToast();
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [actionLoading, setActionLoading] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
 
-  // Load Data
-  const fetchReservations = async () => {
+  const fetchReservations = useCallback(async () => {
     try {
       const res = await api.get('/reservations');
-      setReservations(res.data?.results || res.data || []);
-      setError('');
-    } catch (err) {
-      setError('Gagal memuat daftar pesanan.');
-      console.error(err);
+      setReservations(unwrapData(res) || []);
+    } catch {
+      showToast('Gagal memuat daftar pesanan masuk.', 'error');
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchReservations = async () => {
-      try {
-        const res = await api.get('/reservations');
-        if (isMounted) {
-          setReservations(res.data?.results || res.data || []);
-          setError('');
-        }
-      } catch (err) {
-        if (isMounted) {
-          setError('Gagal memuat daftar pesanan.');
-          console.error(err);
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    fetchReservations();
-
+    let active = true;
+    api
+      .get('/reservations')
+      .then((res) => {
+        if (active) setReservations(unwrapData(res) || []);
+      })
+      .catch(() => {
+        if (active) showToast('Gagal memuat daftar pesanan masuk.', 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [refreshKey]);
+  }, [showToast]);
 
-  // Format Tanggal
-  const formatDateTime = (isoString) => {
-    return new Date(isoString).toLocaleString('id-ID', {
+  const handleConfirmCancel = async () => {
+    if (!cancelTarget) return;
+    setActionLoading(true);
+    try {
+      await api.post(`/reservations/${cancelTarget.id}/cancel`, {
+        reason: 'Cancelled by vendor',
+      });
+      showToast('Reservasi dibatalkan. Jika sudah dibayar, status payment otomatis REFUNDED.', 'success');
+      setCancelTarget(null);
+      fetchReservations();
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Gagal membatalkan reservasi.', 'error');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const formatUtc = (iso) =>
+    new Date(iso).toLocaleString('id-ID', {
       day: 'numeric',
       month: 'short',
-      year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    });
-  };
-
-  // Badge Status
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'PENDING':
-        return (
-          <span className="badge badge-warning badge-sm text-white">
-            Menunggu
-          </span>
-        );
-      case 'CONFIRMED':
-        return (
-          <span className="badge badge-success badge-sm text-white">
-            Disetujui
-          </span>
-        );
-      case 'CANCELLED':
-        return (
-          <span className="badge badge-error badge-sm text-white">
-            Ditolak/Batal
-          </span>
-        );
-      default:
-        return <span className="badge badge-ghost badge-sm">{status}</span>;
-    }
-  };
-
-  // Fungsi Approve / Reject
-  const handleUpdateStatus = async (id, newStatus) => {
-    const isConfirm = newStatus === 'CONFIRMED';
-    const actionText = isConfirm ? 'menyetujui' : 'menolak';
-
-    if (!window.confirm(`Apakah Anda yakin ingin ${actionText} pesanan ini?`))
-      return;
-
-    setActionLoading(id);
-    try {
-      // CATATAN ARSITEK: Sesuaikan URL ini jika di backend-mu route-nya berbeda
-      // Contoh lain: api.patch(`/reservations/${id}/status`, { status: newStatus })
-      await api.patch(`/reservations/${id}/status`, { status: newStatus });
-
-      alert(`Pesanan berhasil ${isConfirm ? 'disetujui' : 'ditolak'}!`);
-      fetchReservations(); // Refresh data setelah update
-    } catch (err) {
-      const errMsg =
-        err.response?.data?.message ||
-        'Terjadi kesalahan saat mengupdate status.';
-      alert(`Gagal: ${errMsg}`);
-    } finally {
-      setActionLoading(null);
-    }
-  };
+      timeZone: 'UTC',
+    }) + ' UTC';
 
   return (
-    <div className="space-y-6">
-      <div className="bg-base-100 p-6 rounded-2xl shadow-sm border border-base-200">
-        <h1 className="text-2xl font-bold">Kelola Pesanan Masuk</h1>
-        <p className="text-gray-500 mt-1">
-          Setujui atau tolak permintaan reservasi dari Customer.
+    <div className="space-y-8">
+      <div className="space-y-2 border-b border-line pb-6">
+        <p className="ed-label">Vendor Operations</p>
+        <h1 className="ed-h2">Incoming Orders</h1>
+        <p className="text-[14px] text-softblack">
+          Pantau seluruh reservasi yang masuk pada ruangan milik Anda. Pembayaran PAID otomatis terkonfirmasi.
         </p>
       </div>
 
-      {loading && <div className="text-center py-10">Memuat pesanan...</div>}
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {!loading && !error && (
-        <div className="bg-base-100 rounded-2xl shadow-sm border border-base-200 overflow-x-auto">
-          <table className="table w-full">
-            <thead className="bg-base-200 text-sm">
-              <tr>
-                <th>Tanggal Order</th>
-                <th>Pemesan</th>
-                <th>Ruangan</th>
-                <th>Jadwal Sewa</th>
-                <th>Total (Rp)</th>
-                <th>Status</th>
-                <th className="text-center">Aksi</th>
+      {loading ? (
+        <div className="py-16 text-center ed-label">Memuat pesanan masuk...</div>
+      ) : reservations.length === 0 ? (
+        <EmptyState
+          label="No Orders"
+          title="Belum ada pesanan masuk"
+          description="Pesanan dari Customer akan tampil di sini secara real-time."
+        />
+      ) : (
+        <div className="ed-card overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-line bg-cream">
+                <th className="py-4 px-5 ed-menu text-softblack">Customer</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Space</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Schedule</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Total</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Status</th>
+                <th className="py-4 px-5 ed-menu text-softblack text-right">Action</th>
               </tr>
             </thead>
-            <tbody>
-              {reservations.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="text-center py-12 text-gray-500">
-                    Belum ada pesanan masuk.
+            <tbody className="divide-y divide-line text-[14px]">
+              {reservations.map((resv) => (
+                <tr key={resv.id} className="hover:bg-cream/50 transition-colors">
+                  <td className="py-4 px-5">
+                    <p className="font-medium text-ink">{resv.customer?.name}</p>
+                    <p className="text-[12px] text-softblack">{resv.customer?.email}</p>
+                  </td>
+                  <td className="py-4 px-5 font-medium text-ink">{resv.space?.name}</td>
+                  <td className="py-4 px-5 text-[12px] text-softblack">
+                    <p>{formatUtc(resv.startTime)}</p>
+                    <p>&rarr; {formatUtc(resv.endTime)}</p>
+                  </td>
+                  <td className="py-4 px-5 font-medium text-ink">
+                    Rp {Number(resv.totalPrice || 0).toLocaleString('id-ID')}
+                  </td>
+                  <td className="py-4 px-5">
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusBadge status={resv.status} />
+                      {resv.payment?.status && <StatusBadge status={resv.payment.status} />}
+                    </div>
+                  </td>
+                  <td className="py-4 px-5 text-right">
+                    {resv.status === 'PENDING_PAYMENT' || resv.status === 'CONFIRMED' ? (
+                      <button
+                        type="button"
+                        onClick={() => setCancelTarget(resv)}
+                        className="ed-btn-outline px-3 py-1.5 text-[11px]"
+                      >
+                        {resv.status === 'CONFIRMED' ? 'Cancel & Refund' : 'Cancel'}
+                      </button>
+                    ) : (
+                      <span className="text-[12px] text-softblack">—</span>
+                    )}
                   </td>
                 </tr>
-              ) : (
-                reservations.map((resv) => (
-                  <tr key={resv.id || resv._id} className="hover">
-                    <td className="text-xs text-gray-500">
-                      {new Date(resv.createdAt).toLocaleDateString('id-ID')}
-                    </td>
-                    <td>
-                      <p className="font-semibold">
-                        {resv.customer?.name || 'User Anonim'}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {resv.customer?.email}
-                      </p>
-                    </td>
-                    <td className="font-semibold text-primary">
-                      {resv.space?.name}
-                    </td>
-                    <td className="text-xs">
-                      <p>Mulai: {formatDateTime(resv.startTime)}</p>
-                      <p>Selesai: {formatDateTime(resv.endTime)}</p>
-                    </td>
-                    <td className="font-bold">
-                      {Number(resv.totalPrice || 0).toLocaleString('id-ID')}
-                    </td>
-                    <td>{getStatusBadge(resv.status)}</td>
-                    <td className="text-center space-x-2">
-                      {/* Tombol Aksi HANYA muncul jika statusnya PENDING */}
-                      {resv.status === 'PENDING' ? (
-                        <>
-                          <button
-                            onClick={() =>
-                              handleUpdateStatus(
-                                resv.id || resv._id,
-                                'CONFIRMED'
-                              )
-                            }
-                            disabled={actionLoading === (resv.id || resv._id)}
-                            className="btn btn-sm btn-success text-white"
-                          >
-                            Terima
-                          </button>
-                          <button
-                            onClick={() =>
-                              handleUpdateStatus(
-                                resv.id || resv._id,
-                                'CANCELLED'
-                              )
-                            }
-                            disabled={actionLoading === (resv.id || resv._id)}
-                            className="btn btn-sm btn-error text-white"
-                          >
-                            Tolak
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-xs text-gray-400 italic">
-                          Selesai
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(cancelTarget)}
+        title="Batalkan Pesanan Ini?"
+        description="Jika pesanan sudah berstatus CONFIRMED (PAID), payment akan otomatis ditandai sebagai REFUNDED."
+        confirmLabel="Ya, Batalkan"
+        loading={actionLoading}
+        onConfirm={handleConfirmCancel}
+        onCancel={() => setCancelTarget(null)}
+      />
     </div>
   );
 }

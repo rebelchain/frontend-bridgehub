@@ -1,207 +1,196 @@
-import { useState, useEffect } from 'react';
-import api from '../api/axios';
+import { useState, useEffect, useCallback } from 'react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
+import api, { unwrapData } from '../api/axios';
+import { useToast } from '../components/ui/ToastProvider';
+import EmptyState from '../components/ui/EmptyState';
+import ConfirmModal from '../components/ui/ConfirmModal';
 
 export default function AdminAmenities() {
+  const { showToast } = useToast();
   const [amenities, setAmenities] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshKey, setRefreshKey] = useState(0);
 
-  // State Form
   const [name, setName] = useState('');
+  const [icon, setIcon] = useState('');
   const [editId, setEditId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
-  const [toast, setToast] = useState({
-    show: false,
-    message: '',
-    type: 'success',
-  });
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const showToast = (message, type = 'success') => {
-    setToast({ show: true, message, type });
-    setTimeout(
-      () => setToast({ show: false, message: '', type: 'success' }),
-      3000
-    );
-  };
+  const fetchAmenities = useCallback(async () => {
+    try {
+      const res = await api.get('/amenities');
+      setAmenities(unwrapData(res) || []);
+    } catch {
+      showToast('Gagal memuat daftar fasilitas.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
 
-  // Fetch Data Amenities
   useEffect(() => {
-    let isMounted = true;
+    let active = true;
     api
       .get('/amenities')
       .then((res) => {
-        if (isMounted) {
-          setAmenities(res.data?.results || res.data || []);
-          setError('');
-          setLoading(false);
-        }
+        if (active) setAmenities(unwrapData(res) || []);
       })
       .catch(() => {
-        if (isMounted) {
-          setError('Gagal memuat data fasilitas.');
-          setLoading(false);
-        }
+        if (active) showToast('Gagal memuat daftar fasilitas.', 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, [refreshKey]);
+  }, [showToast]);
 
-  // Modal Add
-  const openAddModal = () => {
+  const openAdd = () => {
     setName('');
+    setIcon('');
     setEditId(null);
     setIsModalOpen(true);
   };
 
-  // Modal Edit
-  const handleEdit = (amenity) => {
-    setName(amenity.name);
-    setEditId(amenity.id || amenity._id);
+  const openEdit = (item) => {
+    setName(item.name || '');
+    setIcon(item.icon || '');
+    setEditId(item.id);
     setIsModalOpen(true);
   };
 
-  // Submit Form
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitLoading(true);
     try {
       if (editId) {
-        await api.patch(`/amenities/${editId}`, { name });
-        showToast('Fasilitas berhasil diperbarui!', 'success');
+        await api.patch(`/amenities/${editId}`, { name, icon });
+        showToast('Fasilitas berhasil diperbarui.', 'success');
       } else {
-        await api.post('/amenities', { name });
-        showToast('Fasilitas baru berhasil ditambahkan!', 'success');
+        await api.post('/amenities', { name, icon });
+        showToast('Fasilitas baru berhasil ditambahkan.', 'success');
       }
-      setName('');
       setIsModalOpen(false);
-      setRefreshKey((prev) => prev + 1);
+      fetchAmenities();
     } catch (err) {
-      showToast('Gagal menyimpan fasilitas.', 'error');
+      showToast(err.response?.data?.message || 'Gagal menyimpan fasilitas.', 'error');
     } finally {
       setSubmitLoading(false);
     }
   };
 
-  // Delete Data
-  const handleDelete = async (id) => {
-    if (
-      !window.confirm(
-        'Hapus fasilitas ini? Semua space yang memakai fasilitas ini mungkin akan terpengaruh.'
-      )
-    )
-      return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await api.delete(`/amenities/${id}`);
-      showToast('Fasilitas berhasil dihapus!', 'success');
-      setRefreshKey((prev) => prev + 1);
+      await api.delete(`/amenities/${deleteTarget.id}`);
+      showToast(`Fasilitas "${deleteTarget.name}" dihapus.`, 'success');
+      setDeleteTarget(null);
+      fetchAmenities();
     } catch (err) {
-      showToast('Gagal menghapus fasilitas.', 'error');
+      showToast(err.response?.data?.message || 'Gagal menghapus fasilitas.', 'error');
     }
   };
 
   return (
-    <div className="space-y-6 relative">
-      <div className="flex flex-col sm:flex-row justify-between items-center bg-base-100 p-6 rounded-2xl shadow-sm">
-        <div>
-          <h1 className="text-2xl font-bold">Master Amenities</h1>
-          <p className="text-sm text-gray-500">
-            Kelola daftar fasilitas untuk semua Coworking Space
-          </p>
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-6">
+        <div className="space-y-2">
+          <p className="ed-label">Master Catalog</p>
+          <h1 className="ed-h2">Amenities</h1>
+          <p className="text-[14px] text-softblack">Kelola tag fasilitas standar untuk seluruh coworking space.</p>
         </div>
-        <button
-          onClick={openAddModal}
-          className="btn btn-primary text-white mt-4 sm:mt-0"
-        >
-          + Tambah Fasilitas
+        <button type="button" onClick={openAdd} className="ed-btn-primary">
+          <Plus className="w-4 h-4" />
+          Add Amenity
         </button>
       </div>
 
-
-      {loading && <div className="text-center py-8">Memuat data...</div>}
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {!loading && !error && (
-        <div className="bg-base-100 rounded-2xl shadow-sm overflow-hidden">
-          <table className="tablew-full">
-            <thead className="bg-base-200">
-              <tr>
-                <th>ID</th>
-                <th>Nama Fasilitas</th>
-                <th className="text-right">Aksi</th>
+      {loading ? (
+        <div className="py-16 text-center ed-label">Memuat fasilitas...</div>
+      ) : amenities.length === 0 ? (
+        <EmptyState
+          label="No Amenities"
+          title="Belum ada master fasilitas"
+          action={
+            <button type="button" onClick={openAdd} className="ed-btn-primary">
+              Add Amenity
+            </button>
+          }
+        />
+      ) : (
+        <div className="ed-card overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-line bg-cream">
+                <th className="py-4 px-5 ed-menu text-softblack">#</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Name</th>
+                <th className="py-4 px-5 ed-menu text-softblack">Icon Key</th>
+                <th className="py-4 px-5 ed-menu text-softblack text-right">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              {amenities.length === 0 ? (
-                <tr>
-                  <td colSpan="3" className="text-center py-8 text-gray-500">
-                    Belum ada data fasilitas.
+            <tbody className="divide-y divide-line text-[14px]">
+              {amenities.map((item, idx) => (
+                <tr key={item.id} className="hover:bg-cream/40">
+                  <td className="py-4 px-5 text-softblack">{idx + 1}</td>
+                  <td className="py-4 px-5 font-medium text-ink">{item.name}</td>
+                  <td className="py-4 px-5 font-mono text-[12px] text-softblack">{item.icon || '-'}</td>
+                  <td className="py-4 px-5 text-right space-x-2">
+                    <button type="button" onClick={() => openEdit(item)} className="ed-btn-outline px-3 py-1.5 text-[11px]">
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(item)}
+                      className="ed-btn-black px-3 py-1.5 text-[11px]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete
+                    </button>
                   </td>
                 </tr>
-              ) : (
-                amenities.map((item, index) => (
-                  <tr key={item.id || item._id} className="hover">
-                    <td>{index + 1}</td>
-                    <td className="font-semibold">{item.name}</td>
-                    <td className="text-right space-x-2">
-                      <button
-                        onClick={() => handleEdit(item)}
-                        className="btn btn-sm btn-info btn-outline"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(item.id || item._id)}
-                        className="btn btn-sm btn-error btn-outline"
-                      >
-                        Hapus
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
+              ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Modal Form */}
       {isModalOpen && (
-        <div className="modal modal-open">
-          <div className="modal-box">
-            <h3 className="font-bold text-lg mb-4">
-              {editId ? 'Edit Fasilitas' : 'Tambah Fasilitas'}
-            </h3>
-            <form onSubmit={handleSubmit}>
-              <div className="form-control mb-6">
-                <label className="label">
-                  <span className="label-text">Nama Fasilitas</span>
-                </label>
+        <div className="fixed inset-0 z-[999] bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-paper border border-line w-full max-w-md p-8 space-y-6">
+            <div className="space-y-1 border-b border-line pb-4">
+              <p className="ed-label">Master Data</p>
+              <h3 className="ed-h5">{editId ? 'Edit Amenity' : 'Add Amenity'}</h3>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="ed-menu block text-softblack">Nama Fasilitas</label>
                 <input
                   type="text"
-                  className="input input-bordered w-full"
+                  className="ed-input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Contoh: Wi-Fi 100Mbps, AC, Proyektor"
+                  placeholder="High-Speed WiFi"
                   required
                 />
               </div>
-              <div className="modal-action">
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setIsModalOpen(false)}
-                >
-                  Batal
+              <div className="space-y-1.5">
+                <label className="ed-menu block text-softblack">Icon Key (Opsional)</label>
+                <input
+                  type="text"
+                  className="ed-input"
+                  value={icon}
+                  onChange={(e) => setIcon(e.target.value)}
+                  placeholder="wifi"
+                />
+              </div>
+              <div className="flex justify-end gap-3 pt-4 border-t border-line">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="ed-btn-outline">
+                  Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary text-white"
-                  disabled={submitLoading}
-                >
-                  {submitLoading ? 'Menyimpan...' : 'Simpan'}
+                <button type="submit" disabled={submitLoading} className="ed-btn-primary">
+                  {submitLoading ? 'Menyimpan...' : 'Save'}
                 </button>
               </div>
             </form>
@@ -209,16 +198,14 @@ export default function AdminAmenities() {
         </div>
       )}
 
-      {/* Toast Notification */}
-      {toast.show && (
-        <div className="toast toast-top toast-end z-[9999]">
-          <div
-            className={`alert ${toast.type === 'success' ? 'alert-success' : 'alert-error'} text-white`}
-          >
-            <span>{toast.message}</span>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title={`Hapus Fasilitas "${deleteTarget?.name}"?`}
+        description="Fasilitas akan dihapus dari master catalog dan seluruh space terkait."
+        confirmLabel="Hapus"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

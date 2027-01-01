@@ -18,29 +18,20 @@ export default function ResetPassword() {
     setError('');
     setMessage('');
 
-    // Validasi dasar
     if (password !== confirmPassword) {
-      return setError('Password dan Konfirmasi Password tidak cocok!');
+      return setError('Password dan Konfirmasi Password tidak cocok.');
     }
     if (password.length < 8) {
-      return setError('Password minimal harus 8 karakter.');
+      return setError('Password minimal harus 8 karakter dengan huruf dan angka.');
     }
 
     setLoading(true);
     try {
-      await api.post(`/auth/reset-password?token=${token}`, { password });
-
-      setMessage('Password berhasil diubah! Mengarahkan ke halaman login...');
-
-
-      setTimeout(() => {
-        navigate('/login');
-      }, 3000);
+      await api.post('/auth/reset-password', { token, password });
+      setMessage('Password berhasil diubah! Semua sesi lama telah dicabut. Mengarahkan ke halaman login...');
+      setTimeout(() => navigate('/login'), 2500);
     } catch (err) {
-      const errMsg =
-        err.response?.data?.message ||
-        'Gagal mereset password. Token mungkin sudah kedaluwarsa.';
-      setError(`Error: ${errMsg}`);
+      setError(err.response?.data?.message || 'Gagal mereset password. Token mungkin sudah tidak berlaku.');
     } finally {
       setLoading(false);
     }
@@ -48,15 +39,15 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-base-200 p-4">
-        <div className="bg-base-100 p-8 rounded-2xl shadow-xl max-w-md w-full text-center space-y-4">
-          <h1 className="text-2xl font-bold text-error">Token Tidak Valid</h1>
-          <p className="text-gray-500">
-            Token keamanan tidak ditemukan. Pastikan Anda mengeklik tautan
-            langsung dari email Anda.
+      <div className="min-h-screen bg-cream flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-paper border border-line p-8 sm:p-10 text-center space-y-5">
+          <p className="ed-label">Invalid Link</p>
+          <h1 className="ed-h3">Token Tidak Valid</h1>
+          <p className="text-[14px] text-softblack">
+            Token keamanan tidak ditemukan. Pastikan Anda membuka tautan langsung dari email reset password.
           </p>
-          <Link to="/login" className="btn btn-primary w-full">
-            Kembali ke Login
+          <Link to="/login" className="ed-btn-primary w-full">
+            Back to Sign In
           </Link>
         </div>
       </div>
@@ -64,62 +55,48 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-base-200 p-4">
-      <div className="bg-base-100 p-8 rounded-2xl shadow-xl max-w-md w-full">
-        <h1 className="text-2xl font-bold mb-2">Reset Password</h1>
-        <p className="text-gray-500 mb-6 text-sm">
-          Silakan masukkan password baru Anda. Pastikan untuk mengingatnya kali
-          ini!
-        </p>
+    <div className="min-h-screen bg-cream flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-paper border border-line p-8 sm:p-10 space-y-6">
+        <div className="space-y-2">
+          <p className="ed-label">Security Update</p>
+          <h1 className="ed-h3">Reset Password</h1>
+          <p className="text-[14px] text-softblack">
+            Masukkan password baru Anda. Seluruh sesi perangkat aktif akan otomatis dicabut.
+          </p>
+        </div>
 
-        {error && <div className="alert alert-error text-sm mb-4">{error}</div>}
+        {error && <div className="border border-ink bg-ink text-white px-4 py-3 text-[13px]">{error}</div>}
         {message && (
-          <div className="alert alert-success text-white text-sm mb-4">
-            {message}
-          </div>
+          <div className="border border-terracotta bg-cream text-ink px-4 py-3 text-[13px]">{message}</div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="label">
-              <span className="label-text font-semibold">Password Baru</span>
-            </label>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <label className="ed-menu block text-softblack">Password Baru</label>
             <input
               type="password"
-              className="input input-bordered w-full"
+              className="ed-input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               placeholder="••••••••"
-              disabled={loading || message} 
+              disabled={loading || Boolean(message)}
             />
           </div>
-          <div>
-            <label className="label">
-              <span className="label-text font-semibold">
-                Konfirmasi Password
-              </span>
-            </label>
+          <div className="space-y-2">
+            <label className="ed-menu block text-softblack">Konfirmasi Password</label>
             <input
               type="password"
-              className="input input-bordered w-full"
+              className="ed-input"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               required
               placeholder="••••••••"
-              disabled={loading || message}
+              disabled={loading || Boolean(message)}
             />
           </div>
-          <button
-            type="submit"
-            className="btn btn-primary w-full mt-2"
-            disabled={loading || message}
-          >
-            {loading ? (
-              <span className="loading loading-spinner"></span>
-            ) : (
-              'Simpan Password Baru'
-            )}
+          <button type="submit" className="ed-btn-primary w-full" disabled={loading || Boolean(message)}>
+            {loading ? 'Menyimpan...' : 'Save New Password'}
           </button>
         </form>
       </div>

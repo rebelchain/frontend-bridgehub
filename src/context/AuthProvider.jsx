@@ -1,53 +1,69 @@
-import { useState } from "react";
-import api from "../api/axios";
-import { AuthContext } from "./AuthContext";
+import { useState, useCallback } from 'react';
+import api, { unwrapData } from '../api/axios';
+import { tokenStorage } from '../api/tokenStorage';
+import { AuthContext } from './AuthContext';
 
 export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(
-    () => localStorage.getItem("token") || null,
-  );
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem("user");
-    try {
-      return savedUser ? JSON.parse(savedUser) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [token, setToken] = useState(() => tokenStorage.getAccessToken());
+  const [user, setUser] = useState(() => tokenStorage.getUser());
 
-  const login = async (email, password) => {
-    const response = await api.post("/auth/login", { email, password });
-    const { user: userData, tokens } = response.data;
-    const accessToken = tokens.access.token;
+  const persistAuth = useCallback((payload) => {
+    const userData = payload?.user || null;
+    const accessToken = payload?.tokens?.access?.token || null;
+    const refreshToken = payload?.tokens?.refresh?.token || null;
 
     setToken(accessToken);
     setUser(userData);
-
-    localStorage.setItem("token", accessToken);
-    localStorage.setItem("user", JSON.stringify(userData));
+    tokenStorage.setSession({ accessToken, refreshToken, user: userData });
 
     return userData;
+  }, []);
+
+  const login = async (email, password) => {
+    const response = await api.post('/auth/login', { email, password });
+    return persistAuth(unwrapData(response));
   };
 
   const register = async (payload) => {
-    const response = await api.post("/auth/register", payload);
-    const { user: userData, tokens } = response.data;
-    const accessToken = tokens.access.token;
-
-    setToken(accessToken);
-    setUser(userData);
-
-    localStorage.setItem("token", accessToken);
-    localStorage.setItem("user", JSON.stringify(userData));
-
-    return userData;
+    const response = await api.post('/auth/register', payload);
+    return persistAuth(unwrapData(response));
   };
 
-  const logout = () => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const refreshProfile = async () => {
+    const response = await api.get('/auth/me');
+    const profile = unwrapData(response);
+    if (profile) {
+      setUser(profile);
+      tokenStorage.setSession({ user: profile });
+    }
+    return profile;
+  };
+
+  const logout = async () => {
+    const refreshToken = tokenStorage.getRefreshToken();
+    try {
+      if (refreshToken) {
+        await api.post('/auth/logout', { refreshToken });
+      }
+    } catch {
+      // Clear local session even if server token was already revoked
+    } finally {
+      setToken(null);
+      setUser(null);
+      tokenStorage.clearSession();
+    }
+  };
+
+  const logoutAll = async () => {
+    try {
+      await api.post('/auth/logout-all');
+    } catch {
+      // Clear local session regardless
+    } finally {
+      setToken(null);
+      setUser(null);
+      tokenStorage.clearSession();
+    }
   };
 
   const authValue = {
@@ -56,13 +72,13 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
-    isAuthenticated: !!token,
-    isVendor: user?.role === "VENDOR",
-    isCustomer: user?.role === "CUSTOMER",
-    isAdmin: user?.role === "ADMIN",
+    logoutAll,
+    refreshProfile,
+    isAuthenticated: !!token && !!user,
+    isVendor: user?.role === 'VENDOR',
+    isCustomer: user?.role === 'CUSTOMER',
+    isAdmin: user?.role === 'ADMIN',
   };
 
-  return (
-    <AuthContext.Provider value={authValue}>{children}</AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={authValue}>{children}</AuthContext.Provider>;
 };
