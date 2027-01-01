@@ -18,9 +18,9 @@ export default function ForgotPassword() {
       
       await api.post('/auth/forgot-password', { email });
       setMessage(
-        'Tautan reset password telah dikirim! Silakan periksa Ethereal Email anda.'
+        'Jika email terdaftar, tautan reset password (berlaku 15 menit, sekali pakai) telah dikirim ke inbox Anda.'
       );
-      setEmail(''); 
+      setEmail('');
     } catch (err) {
       const errMsg =
         err.response?.data?.message ||
@@ -37,7 +37,7 @@ export default function ForgotPassword() {
         <h1 className="text-2xl font-bold mb-2">Lupa Password?</h1>
         <p className="text-gray-500 mb-6 text-sm">
           Masukkan email yang terdaftar pada akun Anda. Kami akan mengirimkan
-          tautan untuk mereset password (Cek Ethereal Email).
+          tautan reset password ke email Anda.
         </p>
 
         {error && <div className="alert alert-error text-sm mb-4">{error}</div>}

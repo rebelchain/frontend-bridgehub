@@ -28,9 +28,9 @@ export default function ResetPassword() {
 
     setLoading(true);
     try {
-      await api.post(`/auth/reset-password?token=${token}`, { password });
+      await api.post('/auth/reset-password', { token, password });
 
-      setMessage('Password berhasil diubah! Mengarahkan ke halaman login...');
+      setMessage('Password berhasil diubah! Semua sesi lama telah dicabut. Mengarahkan ke halaman login...');
 
 
       setTimeout(() => {

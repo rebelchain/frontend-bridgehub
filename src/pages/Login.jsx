@@ -18,7 +18,9 @@ export default function Login() {
 
     try {
       const user = await login(email, password);
-      if (user && user.role === "VENDOR") {
+      if (user?.role === "ADMIN") {
+        navigate("/admin/dashboard");
+      } else if (user?.role === "VENDOR") {
         navigate("/vendor/dashboard");
       } else {
         navigate("/spaces");
