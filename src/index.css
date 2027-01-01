@@ -1,3 +1,78 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    background-color: #f5f1e5;
+    color: #000000;
+  }
+}
+
+@layer components {
+  .ed-container {
+    @apply mx-auto w-full max-w-editorial px-[15px] md:px-[20px] lg:px-[30px];
+  }
+
+  .ed-label {
+    @apply text-[12px] font-semibold uppercase tracking-[0.12em] text-softblack;
+  }
+
+  .ed-menu {
+    @apply text-[12px] font-medium uppercase tracking-[0.08em];
+  }
+
+  .ed-h1 {
+    @apply text-[38px] md:text-[44px] lg:text-[56px] font-medium leading-[1.2] tracking-[-0.02em] text-ink;
+  }
+
+  .ed-h2 {
+    @apply text-[30px] md:text-[36px] lg:text-[42px] font-medium leading-[1.2] tracking-[-0.02em] text-ink;
+  }
+
+  .ed-h3 {
+    @apply text-[24px] md:text-[32px] lg:text-[36px] font-medium leading-[1.25] text-ink;
+  }
+
+  .ed-h5 {
+    @apply text-[20px] md:text-[22px] lg:text-[24px] font-medium leading-[1.3] text-ink;
+  }
+
+  .ed-h6 {
+    @apply text-[18px] md:text-[19px] lg:text-[20px] font-medium leading-[1.3] text-ink;
+  }
+
+  .ed-kpi {
+    @apply text-[44px] md:text-[52px] lg:text-[64px] font-medium leading-[1.05] tracking-[-0.03em] text-ink;
+  }
+
+  .ed-card {
+    @apply rounded-none bg-paper border border-line;
+  }
+
+  .ed-panel {
+    @apply rounded-none bg-stone/60 border border-line;
+  }
+
+  .ed-input {
+    @apply w-full rounded-none bg-paper border border-line px-4 py-3 text-[14px] text-ink placeholder:text-softblack/60 focus:outline-none focus:border-ink transition-colors;
+  }
+
+  .ed-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-terracotta px-6 py-3.5 text-[12px] font-medium uppercase tracking-[0.1em] text-white hover:bg-terracotta-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+
+  .ed-btn-black {
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-ink px-6 py-3.5 text-[12px] font-medium uppercase tracking-[0.1em] text-white hover:bg-softblack disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+
+  .ed-btn-outline {
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-transparent border border-line px-5 py-3 text-[12px] font-medium uppercase tracking-[0.1em] text-ink hover:border-ink hover:bg-paper disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+
+  .ed-btn-white {
+    @apply inline-flex items-center justify-center gap-2 rounded-none bg-paper px-6 py-3.5 text-[12px] font-medium uppercase tracking-[0.1em] text-ink hover:bg-stone disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+}
