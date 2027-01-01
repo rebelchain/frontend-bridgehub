@@ -1,149 +1,201 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import api from '../api/axios';
+import { ArrowRight, RefreshCw, ShieldAlert } from 'lucide-react';
+import api, { unwrapData } from '../api/axios';
 import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../components/ui/ToastProvider';
 
 export default function AdminDashboard() {
   const { user } = useAuth();
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalSpaces: 0,
-    totalReservations: 0,
-    totalRevenue: 0,
-    activeVendors: 0,
-  });
+  const { showToast } = useToast();
+
+  const [stats, setStats] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+
+  const fetchOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [statsRes, auditRes] = await Promise.all([
+        api.get('/dashboard/admin'),
+        api.get('/audit-logs', { params: { page: 1, limit: 10 } }),
+      ]);
+      setStats(unwrapData(statsRes));
+      setAuditLogs(unwrapData(auditRes) || []);
+    } catch {
+      showToast('Gagal memuat ringkasan sistem admin.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchDashboardStats = async () => {
-      try {
-        const res = await api.get('/dashboard');
-
-        if (!isMounted) return;
-
-        setStats(res.data);
-        setError('');
-      } catch (err) {
-        if (isMounted) {
-          setError('Gagal memuat data statistik dashboard.');
-          console.error('Dashboard error:', err);
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-
-    fetchDashboardStats();
-
+    let active = true;
+    Promise.all([api.get('/dashboard/admin'), api.get('/audit-logs', { params: { page: 1, limit: 10 } })])
+      .then(([statsRes, auditRes]) => {
+        if (!active) return;
+        setStats(unwrapData(statsRes));
+        setAuditLogs(unwrapData(auditRes) || []);
+      })
+      .catch(() => {
+        if (active) showToast('Gagal memuat ringkasan sistem admin.', 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      isMounted = false;
+      active = false;
     };
-  }, []);
+  }, [showToast]);
 
   return (
-    <div className="space-y-6">
-      {/* Header Sapaan */}
-      <div className="bg-primary text-white p-8 rounded-2xl shadow-sm">
-        <h1 className="text-3xl font-bold mb-2">Dashboard Admin</h1>
-        <p className="opacity-90">
-          Haloo {user?.name}. Berikut adalah
-          ringkasan sistem hari ini.
-        </p>
+    <div className="space-y-12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-6">
+        <div className="space-y-2">
+          <p className="ed-label">Administration</p>
+          <h1 className="ed-h2">System Overview</h1>
+          <p className="text-[14px] text-softblack">
+            Halo {user?.name}. Pantau metrik global, moderasi ruangan, dan jejak audit keamanan real-time.
+          </p>
+        </div>
+        <button type="button" onClick={fetchOverview} className="ed-btn-outline">
+          <RefreshCw className="w-4 h-4" />
+          Refresh Data
+        </button>
       </div>
 
-      {loading && (
-        <div className="text-center py-10">Memuat statistik satelit...</div>
-      )}
-      {error && <div className="alert alert-error">{error}</div>}
-
-      {!loading && !error && (
+      {loading || !stats ? (
+        <div className="py-16 text-center ed-label">Memuat statistik sistem...</div>
+      ) : (
         <>
-          {/* Kartu Statistik */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="stat bg-base-100 shadow-sm border border-base-200 rounded-2xl">
-              <div className="stat-figure text-primary">
-              </div>
-              <div className="stat-title">Total Pengguna</div>
-              <div className="stat-value text-primary">{stats.totalUsers}</div>
-              <div className="stat-desc">
-                Termasuk {stats.activeVendors} Vendor aktif
-              </div>
+          {/* KPI Numbers */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="ed-card p-6 space-y-2">
+              <p className="ed-label">Total Users</p>
+              <p className="ed-kpi">{stats.totalUsers}</p>
+              <p className="text-[12px] text-softblack">{stats.activeVendors} active vendors</p>
             </div>
 
-            <div className="stat bg-base-100 shadow-sm border border-base-200 rounded-2xl">
-              <div className="stat-figure text-secondary">
-                
-              </div>
-              <div className="stat-title">Ruangan Terdaftar</div>
-              <div className="stat-value text-secondary">
-                {stats.totalSpaces}
-              </div>
-              <div className="stat-desc">Di seluruh platform</div>
+            <div className="ed-card p-6 space-y-2">
+              <p className="ed-label">Spaces</p>
+              <p className="ed-kpi">{stats.totalSpaces}</p>
+              <p className="text-[12px] text-softblack">
+                {stats.approvedSpaces} Approved &middot;{' '}
+                <strong className="text-terracotta">{stats.pendingSpaces} Pending</strong>
+              </p>
             </div>
 
-            <div className="stat bg-base-100 shadow-sm border border-base-200 rounded-2xl">
-              <div className="stat-figure text-accent">
-              
-              </div>
-              <div className="stat-title">Total Reservasi</div>
-              <div className="stat-value text-accent">
-                {stats.totalReservations} 
-              </div>
-              <div className="stat-desc">Semua status tiket</div>
+            <div className="ed-card p-6 space-y-2">
+              <p className="ed-label">Reservations</p>
+              <p className="ed-kpi">{stats.totalReservations}</p>
+              <p className="text-[12px] text-softblack">{stats.confirmedReservations} Confirmed</p>
             </div>
 
-            <div className="stat bg-base-100 shadow-sm border border-base-200 rounded-2xl">
-              <div className="stat-figure text-success">
-              </div>
-              <div className="stat-title">Estimasi Perputaran Uang</div>
-              <div className="stat-value text-success text-2xl">
-                Rp {stats.totalRevenue.toLocaleString('id-ID')}
-              </div>
-              <div className="stat-desc">Dari pesanan disetujui</div>
+            <div className="ed-card p-6 space-y-2">
+              <p className="ed-label">Paid Revenue</p>
+              <p className="text-[32px] font-medium leading-tight text-terracotta pt-2">
+                Rp {Number(stats.totalRevenue || 0).toLocaleString('id-ID')}
+              </p>
+              <p className="text-[12px] text-softblack">Verified settled payments</p>
             </div>
           </div>
 
-          {/* Quick Access Menu */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
-            <Link
-              to="/admin/users"
-              className="card bg-base-100 shadow-sm border border-base-200 hover:border-primary transition-colors cursor-pointer"
-            >
-              <div className="card-body py-6">
-                <h2 className="card-title">Manajemen Pengguna</h2>
-                <p className="text-sm text-gray-500">
-                  Awasi dan hapus akun yang bermasalah.
-                </p>
-              </div>
+          {/* Quick Links */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <Link to="/admin/spaces" className="ed-card p-6 hover:border-ink transition-colors space-y-3">
+              <p className="ed-label text-terracotta">Approval Queue</p>
+              <h2 className="ed-h5">Space Moderation</h2>
+              <p className="text-[13px] text-softblack">
+                Setujui atau tolak pengajuan space baru ({stats.pendingSpaces} menunggu review).
+              </p>
+              <span className="inline-flex items-center gap-1.5 ed-menu text-terracotta pt-1">
+                Open Queue <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
 
-            <Link
-              to="/admin/spaces"
-              className="card bg-base-100 shadow-sm border border-base-200 hover:border-primary transition-colors cursor-pointer"
-            >
-              <div className="card-body py-6">
-                <h2 className="card-title">Moderasi Ruangan</h2>
-                <p className="text-sm text-gray-500">
-                  Take-down ruangan yang melanggar standar platform.
-                </p>
-              </div>
+            <Link to="/admin/users" className="ed-card p-6 hover:border-ink transition-colors space-y-3">
+              <p className="ed-label">Directory</p>
+              <h2 className="ed-h5">User Management</h2>
+              <p className="text-[13px] text-softblack">
+                Kelola akun Customer, Vendor, dan Admin dengan proteksi hash & RBAC.
+              </p>
+              <span className="inline-flex items-center gap-1.5 ed-menu text-ink pt-1">
+                Manage Users <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
 
-            <Link
-              to="/admin/amenities"
-              className="card bg-base-100 shadow-sm border border-base-200 hover:border-primary transition-colors cursor-pointer"
-            >
-              <div className="card-body py-6">
-                <h2 className="card-title">Master Fasilitas</h2>
-                <p className="text-sm text-gray-500">
-                  Kelola tag fasilitas yang bisa dipilih oleh Vendor.
-                </p>
-              </div>
+            <Link to="/admin/amenities" className="ed-card p-6 hover:border-ink transition-colors space-y-3">
+              <p className="ed-label">Master Catalog</p>
+              <h2 className="ed-h5">Amenities</h2>
+              <p className="text-[13px] text-softblack">Kelola daftar fasilitas standar yang dapat dipilih Vendor.</p>
+              <span className="inline-flex items-center gap-1.5 ed-menu text-ink pt-1">
+                Manage Amenities <ArrowRight className="w-3.5 h-3.5" />
+              </span>
             </Link>
           </div>
+
+          {/* Live Security Audit Logs Viewer */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="ed-label flex items-center gap-2">
+                  <ShieldAlert className="w-3.5 h-3.5 text-terracotta" />
+                  Live Security Trail
+                </p>
+                <h2 className="ed-h3">Recent Audit Logs</h2>
+              </div>
+            </div>
+
+            <div className="ed-card overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-line bg-cream">
+                    <th className="py-3.5 px-5 ed-menu text-softblack">Timestamp</th>
+                    <th className="py-3.5 px-5 ed-menu text-softblack">Action</th>
+                    <th className="py-3.5 px-5 ed-menu text-softblack">Actor</th>
+                    <th className="py-3.5 px-5 ed-menu text-softblack">Entity</th>
+                    <th className="py-3.5 px-5 ed-menu text-softblack">IP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line text-[13px]">
+                  {auditLogs.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-softblack">
+                        Belum ada catatan audit.
+                      </td>
+                    </tr>
+                  ) : (
+                    auditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-cream/40">
+                        <td className="py-3.5 px-5 text-softblack whitespace-nowrap">
+                          {new Date(log.createdAt).toLocaleString('id-ID')}
+                        </td>
+                        <td className="py-3.5 px-5 font-mono text-[12px] font-semibold text-ink">
+                          <span
+                            className={
+                              log.action.includes('REUSE') || log.action.includes('INVALID')
+                                ? 'text-terracotta'
+                                : 'text-ink'
+                            }
+                          >
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-5 text-softblack">
+                          {log.actor ? `${log.actor.name} (${log.actor.role})` : 'System / Anonymous'}
+                        </td>
+                        <td className="py-3.5 px-5 text-softblack">
+                          {log.entityType}
+                          {log.entityId ? ` #${log.entityId.slice(0, 8)}` : ''}
+                        </td>
+                        <td className="py-3.5 px-5 font-mono text-[12px] text-softblack">{log.ipAddress || '-'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
     </div>
