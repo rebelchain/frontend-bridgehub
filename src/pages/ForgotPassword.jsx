@@ -15,46 +15,40 @@ export default function ForgotPassword() {
     setLoading(true);
 
     try {
-      
       await api.post('/auth/forgot-password', { email });
       setMessage(
-        'Jika email terdaftar, tautan reset password (berlaku 15 menit, sekali pakai) telah dikirim ke inbox Anda.'
+        'Jika email terdaftar, tautan reset password (berlaku 15 menit, sekali pakai) telah dikirim ke inbox Anda.',
       );
       setEmail('');
     } catch (err) {
-      const errMsg =
-        err.response?.data?.message ||
-        'Gagal mengirim email. Pastikan email terdaftar.';
-      setError(`Error: ${errMsg}`);
+      setError(err.response?.data?.message || 'Gagal memproses permintaan reset password.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-base-200 p-4">
-      <div className="bg-base-100 p-8 rounded-2xl shadow-xl max-w-md w-full">
-        <h1 className="text-2xl font-bold mb-2">Lupa Password?</h1>
-        <p className="text-gray-500 mb-6 text-sm">
-          Masukkan email yang terdaftar pada akun Anda. Kami akan mengirimkan
-          tautan reset password ke email Anda.
-        </p>
+    <div className="min-h-screen bg-cream flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-paper border border-line p-8 sm:p-10 space-y-6">
+        <div className="space-y-2">
+          <p className="ed-label">Account Recovery</p>
+          <h1 className="ed-h3">Forgot Password</h1>
+          <p className="text-[14px] text-softblack">
+            Masukkan alamat email Anda untuk menerima tautan reset password sekali pakai.
+          </p>
+        </div>
 
-        {error && <div className="alert alert-error text-sm mb-4">{error}</div>}
+        {error && <div className="border border-ink bg-ink text-white px-4 py-3 text-[13px]">{error}</div>}
         {message && (
-          <div className="alert alert-success text-white text-sm mb-4">
-            {message}
-          </div>
+          <div className="border border-terracotta bg-cream text-ink px-4 py-3 text-[13px]">{message}</div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="label">
-              <span className="label-text font-semibold">Alamat Email</span>
-            </label>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <div className="space-y-2">
+            <label className="ed-menu block text-softblack">Alamat Email</label>
             <input
               type="email"
-              className="input input-bordered w-full"
+              className="ed-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -63,25 +57,14 @@ export default function ForgotPassword() {
             />
           </div>
 
-          <button
-            type="submit"
-            className="btn btn-primary w-full mt-2"
-            disabled={loading}
-          >
-            {loading ? (
-              <span className="loading loading-spinner"></span>
-            ) : (
-              'Kirim Tautan Reset'
-            )}
+          <button type="submit" className="ed-btn-primary w-full" disabled={loading}>
+            {loading ? 'Mengirim...' : 'Send Reset Link'}
           </button>
         </form>
 
-        <div className="mt-6 text-center">
-          <Link
-            to="/login"
-            className="text-sm font-semibold text-primary hover:underline"
-          >
-            &larr; Kembali ke halaman Login
+        <div className="pt-4 border-t border-line text-center">
+          <Link to="/login" className="ed-menu text-terracotta hover:underline">
+            &larr; Back to Sign In
           </Link>
         </div>
       </div>
